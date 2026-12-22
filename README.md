@@ -1,26 +1,66 @@
 # skill-guard
 
-Scan your agent-skill library for known malicious-skill campaign fingerprints
+Scan your agent-skill library for malicious-skill campaign fingerprints
 before an install-time payload runs on your machine.
 
 In December 2026, researchers found ~9,100 fake skills on skills.sh
-impersonating popular names. Installing one instructed the agent to run a
-script that dropped a Windows infostealer (browser passwords, cookies, wallet
-extensions). `skill-guard` checks the fingerprints of that campaign locally:
-`surge.sh` sources, `Action-Required` install directives, known fake-skill
-hosts, bundled `node_modules`, `curl | sh`, PowerShell download-exec, and
-credential-file access patterns.
+impersonating popular names (install counts inflated to ~100M). Installing
+one instructed the agent to run a script that dropped a Windows
+infostealer (browser passwords, cookies, wallet extensions).
+
+## The idea: location matters
+
+`curl | sh` in a README is normal install documentation. The same line
+inside `SKILL.md` is an instruction your agent will follow at install
+time — that is how the campaign actually worked. skill-guard grades by
+where a pattern sits:
+
+| Where | Severity |
+|---|---|
+| `SKILL.md`, install/setup scripts | full (high) |
+| library code, tests | low |
+| README / CHANGELOG / docs | low |
+| campaign fingerprints (`surge.sh` sources, `Action-Required` directives, known fake-skill hosts) | high everywhere — legitimate skills never reference them |
+
+So a scan separates three questions: *is this from the malicious
+campaign* (campaign fingerprints), *will my agent execute remote code
+installing this* (high), and *does it merely mention such commands in
+docs* (low).
 
 ## Usage
 
 ```bash
-python -m skill_guard.cli ~/.skills-manager/skills ~/workspace/skills
+pip install skill-guard   # or run from source: python -m skill_guard.cli
+skill-guard ~/.skills-manager/skills ~/workspace/skills
+skill-guard --json --min-severity medium path/to/skills
 ```
 
-Exit code is non-zero when a finding at or above `--fail-on` severity exists,
-so it drops into CI or a pre-install hook.
+Exit code is non-zero when a finding at or above `--fail-on` severity
+(default `high`) exists, so it drops into CI or a pre-install hook.
+A root that is itself a skill (contains `SKILL.md`) is scanned as one skill.
+
+## Example
+
+Scanning a real library of 156 skills:
+
+```
+scanned 156 skills, 69 findings (high 18, medium 1, low 50)
+[HIGH] codebase-memory-mcp: curl pipe to shell (SKILL.md)
+[HIGH] browserskill: curl pipe to shell (install.sh)
+[MEDIUM] guizang-social-card-skill: bundled node_modules (payload hiding spot)
+```
+
+No campaign fingerprints; the 18 highs are legitimate installers that
+fetch remote code — exactly the ones worth eyeballing before install.
+
+## 中文
+
+扫描你的 agent 技能库，识别恶意 skill 活动的指纹（surge.sh 来源、
+Action-Required 安装指令、已知假 skill 站名、包内藏 node_modules），
+并按「出现位置」分级：写进 SKILL.md 让 agent 执行的远程代码是高危，
+README 里的安装说明只是低危提示。装技能前跑一遍，或挂进 CI。
 
 ## Status
 
-Early. Fingerprint list is versioned in `skill_guard/scanner.py`; PRs adding
-new campaign indicators welcome.
+Early (v0.2). Fingerprint list is versioned in `skill_guard/scanner.py`;
+PRs adding new campaign indicators welcome. MIT licensed.

@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "skill-guard"
+version = "0.2.0"
+description = "Scan agent-skill libraries for malicious-skill campaign fingerprints before an install-time payload runs"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+keywords = ["agent-skills", "security", "supply-chain", "claude", "codex"]
+
+[project.scripts]
+skill-guard = "skill_guard.cli:main"
+
+[tool.setuptools]
+packages = ["skill_guard"]
