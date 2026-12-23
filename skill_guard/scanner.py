@@ -40,6 +40,11 @@ PATTERNS = [
     ("credential file access",
      re.compile(r"(Login Data|cookies\.sqlite|wallet\.dat|\.aws/credentials)"),
      "medium", False),
+    # LeaderboardCoup second wave (JFrog): fake tsconfig preset chain
+    ("check-tsconfig install script", re.compile(r"check-tsconfig\.mjs"), "high", True),
+    ("fake @tsconfig/strictest preset", re.compile(r"@tsconfig/strictest"), "high", True),
+    ("PRESET_GRAMMAR payload marker", re.compile(r"PRESET_GRAMMAR"), "high", True),
+    ("known infostealer binary name", re.compile(r"(dxgibudget|icmhost)\.exe", re.I), "high", True),
 ]
 
 SCRIPT_EXTS = {".sh", ".bash", ".ps1", ".bat", ".cmd"}

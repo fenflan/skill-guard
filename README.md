@@ -30,7 +30,7 @@ docs* (low).
 ## Usage
 
 ```bash
-pip install skill-guard   # or run from source: python -m skill_guard.cli
+pip install fenflan-skill-guard   # or run from source: python -m skill_guard.cli
 skill-guard ~/.skills-manager/skills ~/workspace/skills
 skill-guard --json --min-severity medium path/to/skills
 ```
