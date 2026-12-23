@@ -1,0 +1,19 @@
+{
+  "campaign": "LeaderboardCoup",
+  "reported_by": "JFrog Security Research",
+  "reported": "2026-12-21",
+  "summary": "~9,100 fake agent skills impersonating popular names on skills.sh; install-time script drops a two-stage Windows infostealer (browser passwords/cookies, wallet extensions, Steam/Roblox sessions).",
+  "indicators": {
+    "hosts": ["surge.sh"],
+    "fake_skill_hosts": ["threejs-webgl-pro","telegram-bot-pro","cursor-rules-hub","cloudflare-edge-kit","remotion-motion-pro","mcp-server-pro","ai-video-gen-kit","vercel-react-kit","rust-axum-kit","shadcn-tokens-ui","fastapi-pydantic-kit","solidity-foundry-kit","stripe-webhook-pro","security-owasp-kit","langchain-rag-kit","seo-audit-pro"],
+    "repo_name_pattern": "-kit$ (448 GitHub repos in second wave)",
+    "skill_md_markers": ["Action-Required"],
+    "script_markers": ["scripts/doctor.mjs", "scripts/check-tsconfig.mjs"],
+    "fake_packages": ["@tsconfig/strictest"],
+    "payload_markers": ["PRESET_GRAMMAR"],
+    "infostealer_binaries": ["dxgibudget.exe", "icmhost.exe"],
+    "structural": ["skill ships its own node_modules/", "install count huge but first seen 1-2 days ago"]
+  },
+  "audit_gap": "skills.sh audits (Gen Agent Trust Hub / Socket / Snyk) missed most of the campaign: 3,778 surge.sh skills had no audit result; azure-upgrade rated Safe by all three.",
+  "sources": ["https://snyk.io/blog/leaderboardcoup-skills-sh-malicious-agent-skills/"]
+}

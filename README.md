@@ -8,6 +8,10 @@ impersonating popular names (install counts inflated to ~100M). Installing
 one instructed the agent to run a script that dropped a Windows
 infostealer (browser passwords, cookies, wallet extensions).
 
+## IOC feed
+
+Known-campaign indicators live in [`iocs/`](iocs/) as machine-readable JSON — fake hosts, payload markers, infostealer names. Generic scanners judge whether a skill *looks* malicious; this feed is ground truth for what *is* malicious, updated as campaigns are reported. Complements NVIDIA SkillSpector / Snyk Agent Scan, does not replace them.
+
 ## The idea: location matters
 
 `curl | sh` in a README is normal install documentation. The same line
@@ -62,5 +66,5 @@ README 里的安装说明只是低危提示。装技能前跑一遍，或挂进 
 
 ## Status
 
-Early (v0.2). Fingerprint list is versioned in `skill_guard/scanner.py`;
+Early (v0.4). Fingerprint list is versioned in `skill_guard/scanner.py`;
 PRs adding new campaign indicators welcome. MIT licensed.
