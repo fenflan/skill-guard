@@ -14,3 +14,10 @@ location-aware severity (a `curl | sh` in README is documentation; the same
 line in SKILL.md is an install-time instruction the agent will follow).
 
 Contributions welcome: new campaign IOCs with a public source link.
+Before submitting, validate the feed and its sync with the reference
+checker (schema, https sources, no duplicates, every literal indicator
+actually flaggable by the checker):
+
+```bash
+python -m skill_guard.ioc_check iocs/
+```

@@ -41,6 +41,7 @@ PATTERNS = [
      re.compile(r"(Login Data|cookies\.sqlite|wallet\.dat|\.aws/credentials)"),
      "medium", False),
     # LeaderboardCoup second wave (JFrog): fake tsconfig preset chain
+    ("doctor install script", re.compile(r"doctor\.mjs"), "high", True),
     ("check-tsconfig install script", re.compile(r"check-tsconfig\.mjs"), "high", True),
     ("fake @tsconfig/strictest preset", re.compile(r"@tsconfig/strictest"), "high", True),
     ("PRESET_GRAMMAR payload marker", re.compile(r"PRESET_GRAMMAR"), "high", True),
@@ -99,7 +100,11 @@ def scan_skill(path):
         add("bundled node_modules (payload hiding spot)", "medium")
 
     files = []
-    for ext in ("*.md", "*.sh", "*.ps1", "*.js", "*.mjs", "*.py"):
+    # .json matters: package.json/tsconfig.json is where the fake
+    # @tsconfig/strictest preset and doctor.mjs script hooks are declared.
+    # .bat/.cmd/.bash are in SCRIPT_EXTS but were never globbed before.
+    for ext in ("*.md", "*.sh", "*.bash", "*.ps1", "*.bat", "*.cmd",
+                "*.js", "*.mjs", "*.py", "*.json"):
         files.extend(glob.glob(os.path.join(path, "**", ext), recursive=True))
     # Agent-facing files first so the cap never hides SKILL.md
     files.sort(key=lambda f: (not _is_agent_facing(f), f))
