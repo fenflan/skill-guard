@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fenflan-skill-guard"
-version = "0.4.0"
+version = "0.4.1"
 description = "Scan agent-skill libraries for malicious-skill campaign fingerprints before an install-time payload runs"
 readme = "README.md"
 requires-python = ">=3.9"

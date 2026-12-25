@@ -1,4 +1,5 @@
 import argparse, json, sys
+from . import __version__
 from .scanner import scan_roots
 
 ORDER = {"low": 0, "medium": 1, "high": 2}
@@ -15,9 +16,15 @@ def main(argv=None):
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     ap.add_argument("--min-severity", choices=["low", "medium", "high"], default="low",
                     help="only show findings at/above this severity")
+    ap.add_argument("--version", action="version",
+                    version=f"skill-guard {__version__}")
     args = ap.parse_args(argv)
 
-    scanned, findings = scan_roots(args.roots)
+    try:
+        scanned, findings = scan_roots(args.roots)
+    except OSError as exc:
+        print(f"skill-guard: error: {exc}", file=sys.stderr)
+        return 2
     worst = max((ORDER[f.severity] for f in findings), default=-1)
     shown = [f for f in findings if ORDER[f.severity] >= ORDER[args.min_severity]]
     shown.sort(key=lambda f: (-ORDER[f.severity], f.skill, f.rule))

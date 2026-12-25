@@ -42,6 +42,10 @@ skill-guard --json --min-severity medium path/to/skills
 Exit code is non-zero when a finding at or above `--fail-on` severity
 (default `high`) exists, so it drops into CI or a pre-install hook.
 A root that is itself a skill (contains `SKILL.md`) is scanned as one skill.
+Filenames and extensions match case-insensitively (`INSTALL.BAT`,
+`setup.PS1`), UTF-16 PowerShell scripts are decoded, and a scan root
+that does not exist exits `2` instead of reporting "clean" — a typo'd
+path in CI must fail, not pass.
 
 ## Example
 
@@ -66,5 +70,5 @@ README 里的安装说明只是低危提示。装技能前跑一遍，或挂进 
 
 ## Status
 
-Early (v0.4). Fingerprint list is versioned in `skill_guard/scanner.py`;
+Early (v0.4.1). Fingerprint list is versioned in `skill_guard/scanner.py`;
 PRs adding new campaign indicators welcome. MIT licensed.

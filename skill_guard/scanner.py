@@ -14,7 +14,7 @@ Campaign-specific fingerprints (surge.sh sources, Action-Required
 directives, known fake-skill hosts) stay high everywhere: legitimate
 skills have no reason to reference them at all.
 """
-import os, re, glob
+import os, re
 from dataclasses import dataclass
 
 KNOWN_BAD_HOSTS = [
@@ -54,6 +54,17 @@ SCRIPT_EXTS = {".sh", ".bash", ".ps1", ".bat", ".cmd"}
 # install/setup/bootstrap entry points count as agent-facing there.
 INSTALL_NAME = re.compile(r"(install|setup|bootstrap|init)", re.I)
 CODE_EXTS = {".py", ".js", ".mjs", ".rb"}
+# Extensions worth reading. .json matters: package.json/tsconfig.json is
+# where the fake @tsconfig/strictest preset and doctor.mjs script hooks
+# are declared. Matched case-insensitively -- the campaign payload is a
+# Windows infostealer, and INSTALL.BAT / setup.PS1 must not slip past a
+# case-sensitive glob on Linux.
+SCAN_EXTS = {".md", ".sh", ".bash", ".ps1", ".bat", ".cmd",
+             ".js", ".mjs", ".py", ".json"}
+# Never descend into these: node_modules is flagged structurally, and its
+# thousands of files must not eat the per-skill cap and push real skill
+# files out of the scan. .git is not shipped skill content.
+PRUNE_DIRS = {"node_modules", ".git"}
 MAX_FILES_PER_SKILL = 200
 MAX_BYTES_PER_FILE = 200_000
 
@@ -84,6 +95,29 @@ _HOST_RES = {h: re.compile(r"(?<![a-z0-9-])" + re.escape(h) + r"(?![a-z0-9-])")
              for h in KNOWN_BAD_HOSTS}
 
 
+def _read_text(path):
+    """Read a file as text, decoding UTF-16 (the Windows PowerShell 5.1
+    default for .ps1) instead of letting NUL-interleaved bytes defeat
+    every pattern."""
+    with open(path, "rb") as fh:
+        raw = fh.read(MAX_BYTES_PER_FILE)
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return raw.decode("utf-16", errors="ignore")
+    if raw.startswith(b"\xef\xbb\xbf"):
+        return raw.decode("utf-8-sig", errors="ignore")
+    # BOM-less UTF-16: ASCII text has a NUL in every other byte.
+    sample = raw[:512]
+    if len(sample) >= 4:
+        even_nuls = sample[0::2].count(0)
+        odd_nuls = sample[1::2].count(0)
+        pairs = len(sample) // 2
+        if odd_nuls > pairs * 0.3 and even_nuls == 0:
+            return raw.decode("utf-16-le", errors="ignore")
+        if even_nuls > pairs * 0.3 and odd_nuls == 0:
+            return raw.decode("utf-16-be", errors="ignore")
+    return raw.decode("utf-8", errors="ignore")
+
+
 def scan_skill(path):
     findings, seen = [], set()
     name = os.path.basename(os.path.normpath(path))
@@ -100,22 +134,18 @@ def scan_skill(path):
         add("bundled node_modules (payload hiding spot)", "medium")
 
     files = []
-    # .json matters: package.json/tsconfig.json is where the fake
-    # @tsconfig/strictest preset and doctor.mjs script hooks are declared.
-    # .bat/.cmd/.bash are in SCRIPT_EXTS but were never globbed before.
-    for ext in ("*.md", "*.sh", "*.bash", "*.ps1", "*.bat", "*.cmd",
-                "*.js", "*.mjs", "*.py", "*.json"):
-        files.extend(glob.glob(os.path.join(path, "**", ext), recursive=True))
+    for dirpath, dirnames, filenames in os.walk(path):
+        dirnames[:] = [d for d in dirnames if d not in PRUNE_DIRS]
+        for fn in filenames:
+            if os.path.splitext(fn)[1].lower() in SCAN_EXTS:
+                files.append(os.path.join(dirpath, fn))
     # Agent-facing files first so the cap never hides SKILL.md
     files.sort(key=lambda f: (not _is_agent_facing(f), f))
 
     for f in files[:MAX_FILES_PER_SKILL]:
         rel = os.path.relpath(f, path)
-        if "node_modules" in rel.split(os.sep):
-            continue
         try:
-            with open(f, errors="ignore") as fh:
-                text = fh.read(MAX_BYTES_PER_FILE)
+            text = _read_text(f)
         except OSError:
             continue
         agent_facing = _is_agent_facing(rel)
@@ -129,15 +159,27 @@ def scan_skill(path):
     return findings
 
 
+def _is_skill_dir(path):
+    try:
+        return any(entry.upper() == "SKILL.MD"
+                   and os.path.isfile(os.path.join(path, entry))
+                   for entry in os.listdir(path))
+    except OSError:
+        return False
+
+
 def scan_roots(roots):
     """Scan library roots. A root that is itself a skill (contains
-    SKILL.md) is scanned as a single skill."""
+    SKILL.md, any case) is scanned as a single skill.
+
+    A missing root raises FileNotFoundError instead of silently scanning
+    zero skills: in CI a typo'd path must fail, not report "clean"."""
     all_findings, scanned = [], 0
     for root in roots:
         root = os.path.expanduser(root)
         if not os.path.isdir(root):
-            continue
-        if os.path.isfile(os.path.join(root, "SKILL.md")):
+            raise FileNotFoundError(f"scan root is not a directory: {root}")
+        if _is_skill_dir(root):
             scanned += 1
             all_findings.extend(scan_skill(root))
             continue
