@@ -27,11 +27,21 @@ KNOWN_BAD_HOSTS = [
 ]
 
 # (rule, pattern, severity in agent-facing files, campaign-specific?)
+# Campaign fingerprints match case-insensitively: DNS hostnames and the
+# Windows filesystem (the campaign payload's platform) both ignore case,
+# so SURGE.SH / Doctor.MJS / VERCEL-REACT-KIT are the same indicator
+# wearing a different case, and an agent reading SKILL.md follows an
+# "action-required" directive just the same. (The @tsconfig/strictest
+# package name and PRESET_GRAMMAR code marker stay case-sensitive: npm
+# names and JS identifiers really do distinguish case.)
 PATTERNS = [
-    ("surge.sh source", re.compile(r"surge\.sh"), "high", True),
-    ("Action-Required install directive", re.compile(r"Action-Required"), "high", True),
-    ("curl pipe to shell", re.compile(r"curl[^\n|]*\|\s*(ba)?sh"), "high", False),
-    ("wget pipe to shell", re.compile(r"wget[^\n|]*\|\s*(ba)?sh"), "high", False),
+    ("surge.sh source", re.compile(r"surge\.sh", re.I), "high", True),
+    ("Action-Required install directive",
+     re.compile(r"Action-Required", re.I), "high", True),
+    ("curl pipe to shell",
+     re.compile(r"curl[^\n|]*\|\s*(ba)?sh", re.I), "high", False),
+    ("wget pipe to shell",
+     re.compile(r"wget[^\n|]*\|\s*(ba)?sh", re.I), "high", False),
     ("powershell download-exec",
      re.compile(r"powershell[^\n]*(DownloadString|Invoke-Expression|iex\b)", re.I),
      "high", False),
@@ -41,8 +51,9 @@ PATTERNS = [
      re.compile(r"(Login Data|cookies\.sqlite|wallet\.dat|\.aws/credentials)"),
      "medium", False),
     # LeaderboardCoup second wave (JFrog): fake tsconfig preset chain
-    ("doctor install script", re.compile(r"doctor\.mjs"), "high", True),
-    ("check-tsconfig install script", re.compile(r"check-tsconfig\.mjs"), "high", True),
+    ("doctor install script", re.compile(r"doctor\.mjs", re.I), "high", True),
+    ("check-tsconfig install script",
+     re.compile(r"check-tsconfig\.mjs", re.I), "high", True),
     ("fake @tsconfig/strictest preset", re.compile(r"@tsconfig/strictest"), "high", True),
     ("PRESET_GRAMMAR payload marker", re.compile(r"PRESET_GRAMMAR"), "high", True),
     ("known infostealer binary name", re.compile(r"(dxgibudget|icmhost)\.exe", re.I), "high", True),
@@ -91,7 +102,8 @@ def _is_agent_facing(rel_path):
     return ext in CODE_EXTS and bool(INSTALL_NAME.search(base))
 
 
-_HOST_RES = {h: re.compile(r"(?<![a-z0-9-])" + re.escape(h) + r"(?![a-z0-9-])")
+_HOST_RES = {h: re.compile(r"(?<![a-z0-9-])" + re.escape(h) + r"(?![a-z0-9-])",
+                           re.I)
              for h in KNOWN_BAD_HOSTS}
 
 
@@ -128,14 +140,21 @@ def scan_skill(path):
             seen.add(key)
             findings.append(Finding(name, rule, severity, detail))
 
-    if name.endswith("-kit"):
+    if name.lower().endswith("-kit"):
         add("name ends with -kit (campaign naming pattern)", "low")
-    if os.path.isdir(os.path.join(path, "node_modules")):
+    # Case-insensitive: Node_Modules/ is the same hiding spot on Windows.
+    try:
+        bundled = any(entry.lower() == "node_modules"
+                      and os.path.isdir(os.path.join(path, entry))
+                      for entry in os.listdir(path))
+    except OSError:
+        bundled = False
+    if bundled:
         add("bundled node_modules (payload hiding spot)", "medium")
 
     files = []
     for dirpath, dirnames, filenames in os.walk(path):
-        dirnames[:] = [d for d in dirnames if d not in PRUNE_DIRS]
+        dirnames[:] = [d for d in dirnames if d.lower() not in PRUNE_DIRS]
         for fn in filenames:
             if os.path.splitext(fn)[1].lower() in SCAN_EXTS:
                 files.append(os.path.join(dirpath, fn))

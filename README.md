@@ -42,8 +42,10 @@ skill-guard --json --min-severity medium path/to/skills
 Exit code is non-zero when a finding at or above `--fail-on` severity
 (default `high`) exists, so it drops into CI or a pre-install hook.
 A root that is itself a skill (contains `SKILL.md`) is scanned as one skill.
-Filenames and extensions match case-insensitively (`INSTALL.BAT`,
-`setup.PS1`), UTF-16 PowerShell scripts are decoded, and a scan root
+Filenames, extensions, and campaign fingerprints match case-insensitively
+(`INSTALL.BAT`, `setup.PS1`, `SURGE.SH`, `Doctor.MJS` — DNS and the
+Windows filesystem ignore case), UTF-16 PowerShell scripts are decoded,
+and a scan root
 that does not exist exits `2` instead of reporting "clean" — a typo'd
 path in CI must fail, not pass.
 
