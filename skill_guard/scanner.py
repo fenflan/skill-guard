@@ -107,16 +107,11 @@ _HOST_RES = {h: re.compile(r"(?<![a-z0-9-])" + re.escape(h) + r"(?![a-z0-9-])",
              for h in KNOWN_BAD_HOSTS}
 
 
-def _read_text(path):
-    """Read a file as text, decoding UTF-16 (the Windows PowerShell 5.1
-    default for .ps1) instead of letting NUL-interleaved bytes defeat
-    every pattern."""
-    with open(path, "rb") as fh:
-        raw = fh.read(MAX_BYTES_PER_FILE)
+def _detect_encoding(raw):
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
-        return raw.decode("utf-16", errors="ignore")
+        return "utf-16"
     if raw.startswith(b"\xef\xbb\xbf"):
-        return raw.decode("utf-8-sig", errors="ignore")
+        return "utf-8-sig"
     # BOM-less UTF-16: ASCII text has a NUL in every other byte.
     sample = raw[:512]
     if len(sample) >= 4:
@@ -124,10 +119,38 @@ def _read_text(path):
         odd_nuls = sample[1::2].count(0)
         pairs = len(sample) // 2
         if odd_nuls > pairs * 0.3 and even_nuls == 0:
-            return raw.decode("utf-16-le", errors="ignore")
+            return "utf-16-le"
         if even_nuls > pairs * 0.3 and odd_nuls == 0:
-            return raw.decode("utf-16-be", errors="ignore")
-    return raw.decode("utf-8", errors="ignore")
+            return "utf-16-be"
+    return "utf-8"
+
+
+def _read_text(path):
+    """Read a file as text, decoding UTF-16 (the Windows PowerShell 5.1
+    default for .ps1) instead of letting NUL-interleaved bytes defeat
+    every pattern. Returns (text, truncated).
+
+    Oversized files are scanned head+tail, not head only: padding a
+    SKILL.md past the byte cap and appending the payload used to make
+    it invisible. The middle is still unscanned, so the caller reports
+    the truncation -- a cap must never silently read as "clean"."""
+    with open(path, "rb") as fh:
+        raw = fh.read(MAX_BYTES_PER_FILE + 1)
+        if len(raw) <= MAX_BYTES_PER_FILE:
+            return raw.decode(_detect_encoding(raw), errors="ignore"), False
+        encoding = _detect_encoding(raw)
+        half = MAX_BYTES_PER_FILE // 2
+        fh.seek(0, os.SEEK_END)
+        # Even offset keeps UTF-16 code units aligned with the file start.
+        fh.seek(max(0, fh.tell() - half) & ~1)
+        tail = fh.read()
+    head = raw[:half].decode(encoding, errors="ignore")
+    # The tail has no BOM; decode it with the head's codec (utf-16 would
+    # expect one, so pin the byte order the BOM declared).
+    tail_encoding = {"utf-16": "utf-16-le" if raw.startswith(b"\xff\xfe")
+                     else "utf-16-be",
+                     "utf-8-sig": "utf-8"}.get(encoding, encoding)
+    return head + "\n" + tail.decode(tail_encoding, errors="ignore"), True
 
 
 def scan_skill(path):
@@ -161,12 +184,17 @@ def scan_skill(path):
     # Agent-facing files first so the cap never hides SKILL.md
     files.sort(key=lambda f: (not _is_agent_facing(f), f))
 
+    if len(files) > MAX_FILES_PER_SKILL:
+        add("scan truncated (per-skill file cap)", "medium",
+            f"{len(files) - MAX_FILES_PER_SKILL} files not scanned")
     for f in files[:MAX_FILES_PER_SKILL]:
         rel = os.path.relpath(f, path)
         try:
-            text = _read_text(f)
+            text, truncated = _read_text(f)
         except OSError:
             continue
+        if truncated:
+            add("scan truncated (per-file size cap)", "medium", rel)
         agent_facing = _is_agent_facing(rel)
         for rule, pat, sev, campaign in PATTERNS:
             if pat.search(text):
