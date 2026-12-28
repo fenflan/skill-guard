@@ -166,6 +166,24 @@ class ScannerTest(unittest.TestCase):
         sev = {(f.rule, f.severity) for f in scan_skill(p)}
         self.assertIn(("scan truncated (per-skill file cap)", "medium"), sev)
 
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "needs mkfifo")
+    def test_fifo_does_not_hang_scan(self):
+        # Scanning untrusted skills: a FIFO named install.sh blocks
+        # open() forever. It must be reported as skipped, not hang the
+        # checker and not read as clean.
+        p = make_skill(self.root, "fifo", {"SKILL.md": "A helpful skill."})
+        os.mkfifo(os.path.join(p, "install.sh"))
+        sev = {(f.rule, f.severity) for f in scan_skill(p)}
+        self.assertIn(("scan skipped (not a regular file)", "medium"), sev)
+
+    def test_broken_symlink_is_reported_not_clean(self):
+        # A dangling install.sh symlink cannot be read; silently
+        # skipping it reported the skill clean.
+        p = make_skill(self.root, "dangling", {"SKILL.md": "A helpful skill."})
+        os.symlink(os.path.join(p, "nope"), os.path.join(p, "install.sh"))
+        sev = {(f.rule, f.severity) for f in scan_skill(p)}
+        self.assertIn(("scan skipped (unreadable file)", "medium"), sev)
+
     def test_missing_root_raises(self):
         # A typo'd path in CI must fail, not report "clean".
         with self.assertRaises(FileNotFoundError):

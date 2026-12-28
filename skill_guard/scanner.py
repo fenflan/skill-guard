@@ -14,7 +14,7 @@ Campaign-specific fingerprints (surge.sh sources, Action-Required
 directives, known fake-skill hosts) stay high everywhere: legitimate
 skills have no reason to reference them at all.
 """
-import os, re
+import os, re, stat
 from dataclasses import dataclass
 
 KNOWN_BAD_HOSTS = [
@@ -189,9 +189,23 @@ def scan_skill(path):
             f"{len(files) - MAX_FILES_PER_SKILL} files not scanned")
     for f in files[:MAX_FILES_PER_SKILL]:
         rel = os.path.relpath(f, path)
+        # Only regular files are opened. A FIFO named install.sh blocks
+        # open() forever (a hang is a denial of service when scanning
+        # untrusted skills), and a symlink to a device never EOFs at a
+        # sane size. Skipping must be reported, like the caps above: a
+        # file the checker could not read is not a clean file.
+        try:
+            mode = os.stat(f).st_mode
+        except OSError:
+            add("scan skipped (unreadable file)", "medium", rel)
+            continue
+        if not stat.S_ISREG(mode):
+            add("scan skipped (not a regular file)", "medium", rel)
+            continue
         try:
             text, truncated = _read_text(f)
         except OSError:
+            add("scan skipped (unreadable file)", "medium", rel)
             continue
         if truncated:
             add("scan truncated (per-file size cap)", "medium", rel)
