@@ -178,6 +178,17 @@ def scan_skill(path):
     files = []
     for dirpath, dirnames, filenames in os.walk(path):
         dirnames[:] = [d for d in dirnames if d.lower() not in PRUNE_DIRS]
+        # os.walk does not descend into symlinked directories, so a
+        # payload parked behind one (scripts -> ../elsewhere) was never
+        # scanned and the skill read as clean. Following the link is
+        # worse (it can point anywhere on the scanning machine, and
+        # cycles hang the walk), so report it as skipped, like the
+        # unreadable-file case below.
+        for d in list(dirnames):
+            if os.path.islink(os.path.join(dirpath, d)):
+                add("scan skipped (symlinked directory not followed)",
+                    "medium", os.path.relpath(os.path.join(dirpath, d), path))
+                dirnames.remove(d)
         for fn in filenames:
             if os.path.splitext(fn)[1].lower() in SCAN_EXTS:
                 files.append(os.path.join(dirpath, fn))
