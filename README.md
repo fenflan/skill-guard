@@ -57,7 +57,7 @@ Scanning a real library of 156 skills:
 scanned 156 skills, 69 findings (high 18, medium 1, low 50)
 [HIGH] codebase-memory-mcp: curl pipe to shell (SKILL.md)
 [HIGH] browserskill: curl pipe to shell (install.sh)
-[MEDIUM] guizang-social-card-skill: bundled node_modules (payload hiding spot)
+[MEDIUM] guizang-social-card-skill: bundled node_modules (payload hiding spot) (node_modules)
 ```
 
 No campaign fingerprints; the 18 highs are legitimate installers that

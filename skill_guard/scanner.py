@@ -165,18 +165,18 @@ def scan_skill(path):
 
     if name.lower().endswith("-kit"):
         add("name ends with -kit (campaign naming pattern)", "low")
-    # Case-insensitive: Node_Modules/ is the same hiding spot on Windows.
-    try:
-        bundled = any(entry.lower() == "node_modules"
-                      and os.path.isdir(os.path.join(path, entry))
-                      for entry in os.listdir(path))
-    except OSError:
-        bundled = False
-    if bundled:
-        add("bundled node_modules (payload hiding spot)", "medium")
-
     files = []
     for dirpath, dirnames, filenames in os.walk(path):
+        # Bundled node_modules is a payload hiding spot wherever it sits,
+        # not just at the skill root: the walk prunes it at any depth, so
+        # a top-level-only check let scripts/node_modules/... be pruned
+        # silently and the skill read as clean. Flag it (case-insensitive:
+        # Node_Modules/ is the same hiding spot on Windows) with its path,
+        # then prune as before -- its contents are still not scanned.
+        for d in dirnames:
+            if d.lower() == "node_modules":
+                add("bundled node_modules (payload hiding spot)", "medium",
+                    os.path.relpath(os.path.join(dirpath, d), path))
         dirnames[:] = [d for d in dirnames if d.lower() not in PRUNE_DIRS]
         # os.walk does not descend into symlinked directories, so a
         # payload parked behind one (scripts -> ../elsewhere) was never
