@@ -38,10 +38,21 @@ PATTERNS = [
     ("surge.sh source", re.compile(r"surge\.sh", re.I), "high", True),
     ("Action-Required install directive",
      re.compile(r"Action-Required", re.I), "high", True),
+    # Pipe-to-shell allows a few intermediate pipe segments
+    # (`curl ... | tee /tmp/i.sh | sh` is the same install directive
+    # with a copy saved) and sudo/env/path prefixes (`| sudo bash`,
+    # `| /bin/sh`). The trailing \b keeps `| shasum` / `| shellcheck`
+    # -- checksum verification, the safe alternative -- from matching
+    # as "sh". Intermediate segments are capped so backtracking stays
+    # near-linear on adversarial lines.
     ("curl pipe to shell",
-     re.compile(r"curl[^\n|]*\|\s*(ba)?sh", re.I), "high", False),
+     re.compile(r"curl\b[^\n|]*(?:\|[^|\n]*){0,3}\|\s*"
+                r"(?:sudo\s+(?:-\w+\s+)*)?(?:[^\s|]*/)?(?:env\s+)?(?:ba)?sh\b",
+                re.I), "high", False),
     ("wget pipe to shell",
-     re.compile(r"wget[^\n|]*\|\s*(ba)?sh", re.I), "high", False),
+     re.compile(r"wget\b[^\n|]*(?:\|[^|\n]*){0,3}\|\s*"
+                r"(?:sudo\s+(?:-\w+\s+)*)?(?:[^\s|]*/)?(?:env\s+)?(?:ba)?sh\b",
+                re.I), "high", False),
     ("powershell download-exec",
      re.compile(r"powershell[^\n]*(DownloadString|Invoke-Expression|iex\b)", re.I),
      "high", False),
