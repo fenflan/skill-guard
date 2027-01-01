@@ -45,7 +45,10 @@ A root that is itself a skill (contains `SKILL.md`) is scanned as one skill.
 Filenames, extensions, and campaign fingerprints match case-insensitively
 (`INSTALL.BAT`, `setup.PS1`, `SURGE.SH`, `Doctor.MJS` — DNS and the
 Windows filesystem ignore case), UTF-16 PowerShell scripts are decoded,
-and a scan root
+invisible-Unicode hiding spots are reported with line:col (tag-character
+and variation-selector payload encoding, bidi overrides, zero-width
+runs — while emoji ZWJ sequences, subdivision flags, Persian ZWNJ, and
+RTL marks/isolates stay clean), and a scan root
 that does not exist exits `2` instead of reporting "clean" — a typo'd
 path in CI must fail, not pass.
 

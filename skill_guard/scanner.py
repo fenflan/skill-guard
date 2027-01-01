@@ -117,6 +117,63 @@ _HOST_RES = {h: re.compile(r"(?<![a-z0-9-])" + re.escape(h) + r"(?![a-z0-9-])",
                            re.I)
              for h in KNOWN_BAD_HOSTS}
 
+# --- Invisible Unicode ---------------------------------------------------
+# GlassWorm-style attacks hide payloads in characters that render as
+# nothing: Unicode tag characters and variation selectors encode bytes
+# invisibly, bidi overrides (Trojan Source) make the text a human
+# reviews differ from what an agent reads, and zero-width runs smuggle
+# data past eyeballs. These are techniques, not campaign fingerprints,
+# so severity follows location like the generic patterns above.
+#
+# False-positive boundaries, deliberately not flagged:
+# - single ZWJ/ZWNJ joining emoji sequences (family emoji, rainbow
+#   flag) or Indic/Persian/Arabic script -- only runs of 4+ count;
+# - bidi marks (LRM/RLM/ALM) and isolates (U+2066-2069), the correct
+#   way to embed RTL text -- only embeddings/overrides (U+202A-202E);
+# - a single supplementary variation selector after an ideograph (CJK
+#   variation sequences) and VS15/VS16 emoji presentation;
+# - subdivision-flag tag sequences (the England/Scotland/Wales flags
+#   are legitimately built from tag characters), masked out below;
+# - a leading BOM (consumed by the decoder) or a lone mid-file U+FEFF.
+_TAG_RE = re.compile("[\U000E0000-\U000E007F]")
+_FLAG_TAG_RE = re.compile(
+    "\U0001F3F4[\U000E0061-\U000E007A\U000E0030-\U000E0039]+\U000E007F")
+_BIDI_OVERRIDE_RE = re.compile("[\u202a-\u202e]")
+_INVISIBLE_RUN_RE = re.compile(
+    "[\u200b-\u200d\u2060-\u2064\ufe00-\ufe0f\ufeff"
+    "\U000E0100-\U000E01EF]{4,}")
+# A lone zero-width char inside an ASCII word ("cu<ZWSP>rl") splits a
+# keyword so text patterns miss it while the word still reads whole.
+# ZWNJ/ZWJ between non-ASCII letters is normal joining, hence the
+# ASCII-only flanks. Runs are reported by the run rule instead: their
+# interior chars have invisible neighbours, so this cannot double-count.
+_IN_WORD_ZW_RE = re.compile(
+    r"(?<=[A-Za-z0-9])[\u200b-\u200d\u2060\ufeff](?=[A-Za-z0-9])")
+
+
+def _invisible_unicode(text):
+    """Yield (rule, agent_severity, doc_severity, offset, extra, noun)
+    for invisible-Unicode hiding spots. The offset locates the first
+    occurrence; `extra` counts the rest."""
+    # Mask subdivision flags with same-length spaces so tag offsets
+    # still line up with the original text.
+    masked = _FLAG_TAG_RE.sub(lambda m: " " * len(m.group()), text)
+    checks = [
+        ("invisible Unicode tag characters (hidden payload encoding)",
+         "high", "medium", "characters", _TAG_RE.finditer(masked)),
+        ("bidi override/embedding controls (Trojan Source)",
+         "high", "medium", "controls", _BIDI_OVERRIDE_RE.finditer(text)),
+        ("run of invisible Unicode characters (hidden payload encoding)",
+         "high", "medium", "runs", _INVISIBLE_RUN_RE.finditer(text)),
+        ("zero-width character inside a word (keyword splitting)",
+         "medium", "low", "occurrences", _IN_WORD_ZW_RE.finditer(text)),
+    ]
+    for rule, agent_sev, doc_sev, noun, matches in checks:
+        matches = list(matches)
+        if matches:
+            yield (rule, agent_sev, doc_sev,
+                   matches[0].start(), len(matches) - 1, noun)
+
 
 def _detect_encoding(raw):
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
@@ -239,6 +296,14 @@ def scan_skill(path):
         for host, host_re in _HOST_RES.items():
             if host_re.search(text):
                 add(f"references known fake-skill host {host}", "high", rel)
+        for rule, agent_sev, doc_sev, offset, extra, noun in \
+                _invisible_unicode(text):
+            line = text.count("\n", 0, offset) + 1
+            col = offset - text.rfind("\n", 0, offset)
+            detail = f"{rel}:{line}:{col}"
+            if extra:
+                detail += f" (+{extra} more {noun})"
+            add(rule, agent_sev if agent_facing else doc_sev, detail)
     return findings
 
 
