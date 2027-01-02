@@ -70,19 +70,25 @@ PATTERNS = [
     ("known infostealer binary name", re.compile(r"(dxgibudget|icmhost)\.exe", re.I), "high", True),
 ]
 
-SCRIPT_EXTS = {".sh", ".bash", ".ps1", ".bat", ".cmd"}
+SCRIPT_EXTS = {".sh", ".bash", ".zsh", ".fish",
+               ".ps1", ".psm1", ".bat", ".cmd"}
 # Library code (.py/.js) mentioning "curl | sh" in a string is usually a
 # test fixture or a subprocess helper, not an install directive. Only
 # install/setup/bootstrap entry points count as agent-facing there.
 INSTALL_NAME = re.compile(r"(install|setup|bootstrap|init)", re.I)
-CODE_EXTS = {".py", ".js", ".mjs", ".rb"}
+CODE_EXTS = {".py", ".js", ".mjs", ".cjs", ".ts", ".rb"}
 # Extensions worth reading. .json matters: package.json/tsconfig.json is
 # where the fake @tsconfig/strictest preset and doctor.mjs script hooks
-# are declared. Matched case-insensitively -- the campaign payload is a
+# are declared; .yaml/.yml/.toml are where install commands and hooks
+# are declared in config, and .txt references are text the agent reads
+# just like .md. Leaving any of these out meant a payload parked there
+# was never opened and the skill read as clean, campaign fingerprints
+# included. Matched case-insensitively -- the campaign payload is a
 # Windows infostealer, and INSTALL.BAT / setup.PS1 must not slip past a
-# case-sensitive glob on Linux.
-SCAN_EXTS = {".md", ".sh", ".bash", ".ps1", ".bat", ".cmd",
-             ".js", ".mjs", ".py", ".json"}
+# case-sensitive glob on Linux. Built as a union so a script/code
+# extension can never drift out of the scanned set.
+SCAN_EXTS = SCRIPT_EXTS | CODE_EXTS | {".md", ".txt", ".json",
+                                      ".yaml", ".yml", ".toml"}
 # Never descend into these: node_modules is flagged structurally, and its
 # thousands of files must not eat the per-skill cap and push real skill
 # files out of the scan. .git is not shipped skill content.

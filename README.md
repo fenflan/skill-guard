@@ -44,7 +44,9 @@ Exit code is non-zero when a finding at or above `--fail-on` severity
 A root that is itself a skill (contains `SKILL.md`) is scanned as one skill.
 Filenames, extensions, and campaign fingerprints match case-insensitively
 (`INSTALL.BAT`, `setup.PS1`, `SURGE.SH`, `Doctor.MJS` — DNS and the
-Windows filesystem ignore case), UTF-16 PowerShell scripts are decoded,
+Windows filesystem ignore case), shell/Node/config/text variants
+(`.zsh`, `.fish`, `.psm1`, `.cjs`, `.ts`, `.yaml`, `.toml`, `.txt`) are
+scanned rather than read as clean, UTF-16 PowerShell scripts are decoded,
 invisible-Unicode hiding spots are reported with line:col (tag-character
 and variation-selector payload encoding, bidi overrides, zero-width
 runs — while emoji ZWJ sequences, subdivision flags, Persian ZWNJ, and
